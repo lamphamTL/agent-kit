@@ -1,0 +1,24 @@
+# agent-kit
+
+A single Claude Code plugin — tools, skills and agents for AI agents — that
+is also its own one-plugin marketplace, so it installs the same way whether
+added as a plugin or as a marketplace.
+
+## Layout
+
+```
+.claude-plugin/plugin.json         this plugin's manifest
+.claude-plugin/marketplace.json    lists this one plugin, source: "./"
+skills/<name>/SKILL.md             one directory per skill
+agents/<name>.md                   one file per subagent
+```
+
+Add `commands/*.md`, `hooks/hooks.json` or `.mcp.json` at the repo root for
+any other capability. Full schema and path-override keys:
+https://code.claude.com/docs/en/plugins/manifest-reference.md
+
+## Add a skill or agent
+
+1. Create `skills/<skill-name>/SKILL.md` (frontmatter: `name`, `description`
+   at minimum) or `agents/<agent-name>.md`.
+2. Run `claude plugin validate .` before committing.

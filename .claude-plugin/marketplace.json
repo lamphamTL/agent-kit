@@ -1,0 +1,15 @@
+{
+  "$schema": "https://code.claude.com/schemas/marketplace.json",
+  "name": "agent-kit",
+  "owner": {
+    "name": "Lam Pham"
+  },
+  "description": "Marketplace of agent plugins: tools, skills and agents for AI agents.",
+  "plugins": [
+    {
+      "name": "agent-kit",
+      "source": "./",
+      "description": "Tools, skills and agents for AI agents."
+    }
+  ]
+}
