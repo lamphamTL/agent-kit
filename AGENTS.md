@@ -9,9 +9,18 @@ added as a plugin or as a marketplace.
 ```
 .claude-plugin/plugin.json         this plugin's manifest
 .claude-plugin/marketplace.json    lists this one plugin, source: "./"
+.codex-plugin/plugin.json          Codex manifest (see below)
 skills/<name>/SKILL.md             one directory per skill
 agents/<name>.md                   one file per subagent
+hooks/hooks.json                   Claude Code hooks
+hooks/codex.json                   Codex hooks
+hooks/model-fit/                   model-fit check scripts and the committed model file (models.json)
+tests/                             tests, run with `node --test`
 ```
+
+`.codex-plugin/plugin.json` exists only so Codex loads the Codex-only
+`hooks/codex.json` instead of the Claude Code `hooks/hooks.json`. Keep its
+`name` and `version` in step with `.claude-plugin/plugin.json`.
 
 Add `commands/*.md`, `hooks/hooks.json` or `.mcp.json` at the repo root for
 any other capability. Full schema and path-override keys:

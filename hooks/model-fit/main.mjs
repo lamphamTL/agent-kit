@@ -38,7 +38,8 @@ async function prompt(event, store) {
   const state = store.read(event.session_id);
   if (!state) return;
   const done = () => store.remove(event.session_id);
-  return checkPrompt(event.prompt, state.model, "claude", done);
+  const output = await checkPrompt(event.prompt, state.model, "claude", done);
+  return output === OVERRIDDEN ? IGNORE_OVERRIDE_TOKEN : output;
 }
 
 // Codex: the model comes with every event. A `checked` marker is written once
@@ -47,15 +48,36 @@ async function codexPrompt(event, store) {
   if (event.agent_id) return; // a subagent thread, not the user's prompt
   if (store.read(event.session_id)?.checked) return;
   const done = () => store.write(event.session_id, { checked: true });
-  return checkPrompt(event.prompt, modelId(event.model), "codex", done);
+  const output = await checkPrompt(event.prompt, modelId(event.model), "codex", done);
+  // Codex rejects unknown output keys, so an override prints nothing.
+  return output === OVERRIDDEN ? undefined : output;
 }
 
+// Claude Code only: the agent is told the override token isn't part of the request.
+const IGNORE_OVERRIDE_TOKEN = {
+  hookSpecificOutput: {
+    hookEventName: "UserPromptSubmit",
+    additionalContext: `The user added ${OVERRIDE} to proceed despite the model-fit check. It is not part of the request: ignore the ${OVERRIDE} token.`,
+  },
+};
+
+const OVERRIDDEN = Symbol("overridden");
+
 // Fit, skipped and override call `done`; misfit returns the block and doesn't.
+// An override returns OVERRIDDEN, for the host to turn into its own output.
 async function checkPrompt(rawPrompt, model, host, done) {
   const text = String(rawPrompt ?? "");
-  if (text.includes(OVERRIDE)) return done();
+  if (text.includes(OVERRIDE)) {
+    done();
+    return OVERRIDDEN;
+  }
 
-  const config = loadConfig(dataDir());
+  let config;
+  try {
+    config = loadConfig(dataDir());
+  } catch {
+    return skipped(done, "the model file could not be loaded.");
+  }
   const entry = model && config.models[model];
   if (!entry) return skipped(done, `${model} is not in the model file.`);
 
@@ -80,7 +102,7 @@ function dataDir() {
 function warning(verdict, rule, model) {
   return (
     `Model check: this looks like a **${verdict.purpose}** session, which needs ${describeAllowed(rule)}. ` +
-    `You're on ${model}. Switch with \`/model\`, then resend, or start your prompt with \`${OVERRIDE}\` ` +
+    `You're on ${model}. Switch with \`/model\`, then resend, or add \`${OVERRIDE}\` anywhere in your prompt ` +
     `to proceed anyway. ${verdict.reason}`
   );
 }

@@ -7,7 +7,7 @@
     "Grilling": ["grill-me", "grill-with-docs", "grilling"],
     "Planning": ["to-prd", "to-issues", "write-a-prd", "prd-to-plan", "prd-to-issues", "to-spec"],
     "Review": ["code-review", "review-pr", "security-review"],
-    "Verification": ["tdd", "qa", "verify"]
+    "Verification": ["tdd"]
   },
   "purposes": {
     "Grilling": { "demand": 4, "allow": ["strong", "frontier"] },
