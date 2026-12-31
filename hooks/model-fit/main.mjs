@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Model-fit check hook entrypoint.
-// Usage: main.mjs <session-start|model-switch|prompt|codex-prompt>, event JSON
-// on stdin, hook JSON (or nothing) on stdout. The first three modes are Claude
-// Code's; `codex-prompt` is Codex's only mode. Any internal error fails open.
+// Usage: main.mjs <session-start|model-switch|prompt>, event JSON on stdin,
+// hook JSON (or nothing) on stdout. One hooks file serves Claude Code and
+// Codex; `prompt` tells the host from the event. Codex ignores PostModelSwitch,
+// and its SessionStart is harmless (see sessionStart). Any internal error fails open.
 import { readFileSync } from "node:fs";
 import { stateStore } from "./state.mjs";
 import { loadConfig } from "./config.mjs";
@@ -17,10 +18,13 @@ function modelId(model) {
   return null;
 }
 
+// Codex fires this too. Its prompt flow reads only the `checked` marker, so the
+// pending state is unused there; a checked Codex session is never reset.
 function sessionStart(event, store) {
   if (!["startup", "clear"].includes(event.source)) return;
   const model = modelId(event.model);
   if (!model) return; // headless `claude -p` carries no model: never checked
+  if (store.read(event.session_id)?.checked) return;
   store.write(event.session_id, { model, pending: true });
 }
 
@@ -32,14 +36,22 @@ function modelSwitch(event, store) {
   store.write(event.session_id, { ...state, model });
 }
 
+// Codex's UserPromptSubmit always carries `model` and `turn_id`; Claude Code's neither.
+function isCodex(event) {
+  return "model" in event && "turn_id" in event;
+}
+
+async function prompt(event, store) {
+  return isCodex(event) ? codexPrompt(event, store) : claudePrompt(event, store);
+}
+
 // Claude Code: the model comes from state; the state is removed once the
 // check is done, and kept on misfit so the resent prompt is checked again.
-async function prompt(event, store) {
+async function claudePrompt(event, store) {
   const state = store.read(event.session_id);
   if (!state) return;
   const done = () => store.remove(event.session_id);
-  const output = await checkPrompt(event.prompt, state.model, "claude", done);
-  return output === OVERRIDDEN ? IGNORE_OVERRIDE_TOKEN : output;
+  return checkPrompt(event.prompt, state.model, "claude", done);
 }
 
 // Codex: the model comes with every event. A `checked` marker is written once
@@ -48,12 +60,11 @@ async function codexPrompt(event, store) {
   if (event.agent_id) return; // a subagent thread, not the user's prompt
   if (store.read(event.session_id)?.checked) return;
   const done = () => store.write(event.session_id, { checked: true });
-  const output = await checkPrompt(event.prompt, modelId(event.model), "codex", done);
-  // Codex rejects unknown output keys, so an override prints nothing.
-  return output === OVERRIDDEN ? undefined : output;
+  return checkPrompt(event.prompt, modelId(event.model), "codex", done);
 }
 
-// Claude Code only: the agent is told the override token isn't part of the request.
+// Both hosts accept this output: the agent is told the override token isn't
+// part of the request. (Codex rejects other Claude-only keys.)
 const IGNORE_OVERRIDE_TOKEN = {
   hookSpecificOutput: {
     hookEventName: "UserPromptSubmit",
@@ -61,15 +72,12 @@ const IGNORE_OVERRIDE_TOKEN = {
   },
 };
 
-const OVERRIDDEN = Symbol("overridden");
-
 // Fit, skipped and override call `done`; misfit returns the block and doesn't.
-// An override returns OVERRIDDEN, for the host to turn into its own output.
 async function checkPrompt(rawPrompt, model, host, done) {
   const text = String(rawPrompt ?? "");
   if (text.includes(OVERRIDE)) {
     done();
-    return OVERRIDDEN;
+    return IGNORE_OVERRIDE_TOKEN;
   }
 
   let config;
@@ -107,7 +115,7 @@ function warning(verdict, rule, model) {
   );
 }
 
-const MODES = { "session-start": sessionStart, "model-switch": modelSwitch, prompt, "codex-prompt": codexPrompt };
+const MODES = { "session-start": sessionStart, "model-switch": modelSwitch, prompt };
 
 async function main() {
   // Recursion guard: the judge's own `claude -p` / `codex exec` run is never checked.

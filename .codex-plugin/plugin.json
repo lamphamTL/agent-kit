@@ -1,9 +1,0 @@
-{
-  "name": "agent-kit",
-  "version": "0.1.0",
-  "description": "Tools, skills and agents for AI agents.",
-  "author": {
-    "name": "Lam Pham"
-  },
-  "hooks": "./hooks/codex.json"
-}
