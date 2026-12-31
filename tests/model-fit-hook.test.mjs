@@ -19,11 +19,11 @@ function newHost() {
   mkdirSync(bin);
   const host = {
     data,
-    run(mode, event, extraEnv = {}) {
+    run(mode, event, extraEnv = {}, args = []) {
       const env = { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT, CLAUDE_PLUGIN_DATA: data, PATH: bin };
       delete env.AGENT_KIT_MODEL_CHECK_NESTED;
       Object.assign(env, extraEnv);
-      const r = spawnSync(process.execPath, [HOOK, mode], { input: JSON.stringify(event), env, encoding: "utf8" });
+      const r = spawnSync(process.execPath, [HOOK, mode, ...args], { input: JSON.stringify(event), env, encoding: "utf8" });
       assert.equal(r.status, 0, `hook exited ${r.status}: ${r.stderr}`);
       return r.stdout.trim() === "" ? null : JSON.parse(r.stdout);
     },
@@ -504,6 +504,47 @@ test("Codex: a later SessionStart (startup or clear) on a checked session doesn'
     host.codexStart("cl", "gpt-6-luna", source);
     assert.equal(host.codexPrompt("cl", "gpt-6-luna", "$grill-me again"), null, source);
   }
+});
+
+// Host selection: `--host <name>` on the hook command wins over detection
+// from the event; an unknown name fails open.
+test("detection picks each host: a Claude Code event asks `claude`, a Codex event asks `codex`", () => {
+  const host = newHost();
+  host.fakeClaude({ reply: judged("Grilling") });
+  host.fakeCodex({ reply: judged("Grilling") });
+  host.start("dc", "claude-haiku-5-5");
+  assert.equal(host.prompt("dc", UNMATCHED).decision, "block");
+  assert.notEqual(host.judgeCall(), null);
+  assert.equal(host.codexCall(), null);
+  assert.equal(host.codexPrompt("dx", "gpt-6-luna", UNMATCHED).decision, "block");
+  assert.notEqual(host.codexCall(), null);
+});
+
+test("--host claude overrides detection: a Codex-shaped event with no state is left alone", () => {
+  const host = newHost();
+  const event = { session_id: "hc", turn_id: "t1", hook_event_name: "UserPromptSubmit", model: "gpt-6-luna", prompt: "$grill-me on my plan" };
+  assert.equal(host.run("prompt", event, {}, ["--host", "claude"]), null);
+  assert.equal(host.hasState("hc"), false);
+});
+
+test("--host codex overrides detection: the model comes from the event and the judge is `codex`", () => {
+  const host = newHost();
+  host.fakeClaude({ reply: judged("Grilling") });
+  host.fakeCodex({ reply: judged("Grilling") });
+  const event = { session_id: "hx", hook_event_name: "UserPromptSubmit", model: "gpt-6-luna", prompt: UNMATCHED };
+  assert.equal(host.run("prompt", event, {}, ["--host", "codex"]).decision, "block");
+  assert.notEqual(host.codexCall(), null);
+  assert.equal(host.judgeCall(), null);
+  assert.equal(host.hasState("hx"), false);
+});
+
+test("an unknown --host fails open: no output, no state", () => {
+  const host = newHost();
+  const event = { session_id: "hu", turn_id: "t1", hook_event_name: "UserPromptSubmit", model: "gpt-6-luna", prompt: "$grill-me on my plan" };
+  assert.equal(host.run("prompt", event, {}, ["--host", "gemini"]), null);
+  assert.equal(host.hasState("hu"), false);
+  assert.equal(host.run("session-start", { session_id: "hu3", source: "startup", model: "claude-haiku-5-5" }, {}, ["--host", "gemini"]), null);
+  assert.equal(host.hasState("hu3"), false);
 });
 
 // Shared cases: the same behaviour on both hosts, run once per host. A host

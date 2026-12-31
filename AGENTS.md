@@ -13,6 +13,7 @@ skills/<name>/SKILL.md             one directory per skill
 agents/<name>.md                   one file per subagent
 hooks/hooks.json                   hooks, for Claude Code and Codex
 hooks/model-fit/                   model-fit check scripts and the committed model file (models.json)
+hooks/model-fit/hosts/             one class per host (Claude Code, Codex), registered in hosts/index.mjs
 tests/                             tests, run with `node --test`
 ```
 
@@ -20,7 +21,9 @@ One manifest and one hooks file serve Claude Code and Codex. Codex falls back
 to `.claude-plugin/plugin.json` and auto-loads `hooks/hooks.json`, so don't
 add a `.codex-plugin/` manifest or a `hooks` key to the manifest. Hook scripts
 detect the host from the event. Codex drops every hook in a file it can't
-parse, so keep `hooks/hooks.json` to the keys both hosts accept.
+parse, so keep `hooks/hooks.json` to the keys both hosts accept. To support
+another host, add a class to `hooks/model-fit/hosts/` and register it in
+`hosts/index.mjs`.
 
 Add `commands/*.md`, `hooks/hooks.json` or `.mcp.json` at the repo root for
 any other capability. Full schema and path-override keys:
