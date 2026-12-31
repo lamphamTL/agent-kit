@@ -30,3 +30,8 @@ test("skill states the demand ladder and output contract", () => {
 test("skill is provider-neutral", () => {
   assert.doesNotMatch(skill, /\b(opus|sonnet|haiku|fable|gpt|gemini|astra|luna|light|average|strong|frontier)\b/i);
 });
+
+test("skill names the markers the judge prompt puts around the user's prompt", () => {
+  assert.ok(skill.includes("`<<<PROMPT`"));
+  assert.ok(skill.includes("`PROMPT>>>`"));
+});
