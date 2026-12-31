@@ -22,3 +22,17 @@ https://code.claude.com/docs/en/plugins/manifest-reference.md
 1. Create `skills/<skill-name>/SKILL.md` (frontmatter: `name`, `description`
    at minimum) or `agents/<agent-name>.md`.
 2. Run `claude plugin validate .` before committing.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for lamphamTL/agent-kit, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
