@@ -1,0 +1,27 @@
+{
+  "description": "Model-fit check: warns on the first prompt when the session's model doesn't fit its session purpose.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/model-fit/main.mjs\" session-start" }
+        ]
+      }
+    ],
+    "PostModelSwitch": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/model-fit/main.mjs\" model-switch" }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/model-fit/main.mjs\" prompt", "timeout": 15 }
+        ]
+      }
+    ]
+  }
+}

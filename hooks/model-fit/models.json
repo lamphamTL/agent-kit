@@ -1,0 +1,41 @@
+{
+  "judge": {
+    "claude": { "model": "haiku" },
+    "codex": { "model": "gpt-6-luna" }
+  },
+  "keywords": {
+    "Grilling": ["grill-me", "grill-with-docs", "grilling"],
+    "Planning": ["to-prd", "to-issues", "write-a-prd", "prd-to-plan", "prd-to-issues", "to-spec"],
+    "Review": ["code-review", "review-pr", "security-review"],
+    "Verification": ["tdd", "qa", "verify"]
+  },
+  "purposes": {
+    "Grilling": { "demand": 4, "allow": ["strong", "frontier"] },
+    "Planning": { "demand": 4, "allow": ["strong", "frontier"] },
+    "Review": { "demand": 4, "allow": ["strong", "frontier"] },
+    "Verification": { "demand": 3, "allow": ["average", "strong"] },
+    "Simple task": { "demand": 2, "allow": ["light", "average"] },
+    "Unclassified": { "demand": 1, "allow": "any" }
+  },
+  "models": {
+    "claude-fable-5-2": { "provider": "anthropic", "family": "fable", "generation": 5, "tier": "frontier" },
+    "claude-fable-5-1": { "provider": "anthropic", "family": "fable", "generation": 5, "tier": "frontier" },
+    "claude-opus-5-5": { "provider": "anthropic", "family": "opus", "generation": 5, "tier": "strong" },
+    "claude-opus-5": { "provider": "anthropic", "family": "opus", "generation": 5, "tier": "strong" },
+    "claude-opus-4-8": { "provider": "anthropic", "family": "opus", "generation": 4, "tier": "strong" },
+    "claude-sonnet-5-5": { "provider": "anthropic", "family": "sonnet", "generation": 5, "tier": "average" },
+    "claude-sonnet-5": { "provider": "anthropic", "family": "sonnet", "generation": 5, "tier": "average" },
+    "claude-sonnet-4-6": { "provider": "anthropic", "family": "sonnet", "generation": 4, "tier": "average" },
+    "claude-haiku-5-5": { "provider": "anthropic", "family": "haiku", "generation": 5, "tier": "light" },
+    "claude-haiku-4-5": { "provider": "anthropic", "family": "haiku", "generation": 4, "tier": "light" },
+    "gpt-6.3-astra": { "provider": "openai", "family": "astra", "generation": 6.3, "tier": "strong" },
+    "gpt-6.2-astra": { "provider": "openai", "family": "astra", "generation": 6.2, "tier": "strong" },
+    "gpt-6-astra": { "provider": "openai", "family": "astra", "generation": 6, "tier": "strong" },
+    "gpt-6.2-sol": { "provider": "openai", "family": "sol", "generation": 6.2, "tier": "average" },
+    "gpt-6.1-sol": { "provider": "openai", "family": "sol", "generation": 6.1, "tier": "average" },
+    "gpt-6-sol": { "provider": "openai", "family": "sol", "generation": 6, "tier": "average" },
+    "gpt-6.1-terra": { "provider": "openai", "family": "terra", "generation": 6.1, "tier": "average" },
+    "gpt-6-luna": { "provider": "openai", "family": "luna", "generation": 6, "tier": "light" },
+    "gpt-5.6-luna": { "provider": "openai", "family": "luna", "generation": 5.6, "tier": "light" }
+  }
+}

@@ -1,0 +1,261 @@
+// Model-fit check, tested at its single seam: the hook command as a process.
+// Each test pipes one event on stdin with a temporary plugin data folder and
+// the plugin root, then asserts only on stdout and on the per-session state.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const HOOK = join(PLUGIN_ROOT, "hooks", "model-fit", "main.mjs");
+
+function newHost() {
+  const data = mkdtempSync(join(tmpdir(), "model-fit-"));
+  // An empty PATH directory: no real `claude` or `codex` can ever be reached.
+  const bin = join(data, "bin");
+  mkdirSync(bin);
+  const host = {
+    data,
+    run(mode, event, extraEnv = {}) {
+      const env = { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT, CLAUDE_PLUGIN_DATA: data, PATH: bin };
+      delete env.AGENT_KIT_MODEL_CHECK_NESTED;
+      Object.assign(env, extraEnv);
+      const r = spawnSync(process.execPath, [HOOK, mode], { input: JSON.stringify(event), env, encoding: "utf8" });
+      assert.equal(r.status, 0, `hook exited ${r.status}: ${r.stderr}`);
+      return r.stdout.trim() === "" ? null : JSON.parse(r.stdout);
+    },
+    statePath(sessionId) {
+      return join(data, "model-fit", "sessions", `${sessionId}.json`);
+    },
+    hasState(sessionId) {
+      return existsSync(host.statePath(sessionId));
+    },
+    state(sessionId) {
+      return JSON.parse(readFileSync(host.statePath(sessionId), "utf8"));
+    },
+    userModelFile(content) {
+      writeFileSync(join(data, "models.json"), JSON.stringify(content));
+    },
+    start(sessionId, model, source = "startup") {
+      return host.run("session-start", { session_id: sessionId, hook_event_name: "SessionStart", source, model });
+    },
+    switchTo(sessionId, toModel) {
+      return host.run("model-switch", { session_id: sessionId, hook_event_name: "PostModelSwitch", to_model: toModel });
+    },
+    prompt(sessionId, prompt, extraEnv) {
+      return host.run("prompt", { session_id: sessionId, hook_event_name: "UserPromptSubmit", prompt }, extraEnv);
+    },
+  };
+  return host;
+}
+
+test("session start with a model writes pending state", () => {
+  const host = newHost();
+  assert.equal(host.start("s1", "claude-opus-5-5"), null);
+  assert.deepEqual(host.state("s1"), { model: "claude-opus-5-5", pending: true });
+});
+
+test("session start without a model (headless) writes no state", () => {
+  const host = newHost();
+  assert.equal(host.run("session-start", { session_id: "s1", source: "startup" }), null);
+  assert.equal(host.hasState("s1"), false);
+});
+
+test("session start after /clear writes state, but resume and compact do not", () => {
+  const host = newHost();
+  host.start("c", "claude-opus-5-5", "clear");
+  host.start("r", "claude-opus-5-5", "resume");
+  host.start("k", "claude-opus-5-5", "compact");
+  assert.equal(host.hasState("c"), true);
+  assert.equal(host.hasState("r"), false);
+  assert.equal(host.hasState("k"), false);
+});
+
+test("the nested guard makes every mode exit at once", () => {
+  const host = newHost();
+  const nested = { AGENT_KIT_MODEL_CHECK_NESTED: "1" };
+  host.run("session-start", { session_id: "n", source: "startup", model: "claude-haiku-5-5" }, nested);
+  assert.equal(host.hasState("n"), false);
+  host.start("n", "claude-haiku-5-5");
+  host.run("model-switch", { session_id: "n", to_model: "claude-opus-5-5" }, nested);
+  assert.equal(host.prompt("n", "/grill-me about my plan", nested), null);
+  assert.deepEqual(host.state("n"), { model: "claude-haiku-5-5", pending: true });
+});
+
+test("a Grilling prompt on a light model is blocked with the warning, and the state is kept", () => {
+  const host = newHost();
+  host.start("g", "claude-haiku-5-5");
+  assert.deepEqual(host.prompt("g", "/grill-me on my rollout plan"), {
+    decision: "block",
+    reason:
+      "Model check: this looks like a **Grilling** session, which needs a latest strong or frontier tier model. " +
+      "You're on claude-haiku-5-5. Switch with `/model`, then resend, or start your prompt with `#model-ok` " +
+      "to proceed anyway. Matched skill: grill-me.",
+  });
+  assert.equal(host.hasState("g"), true);
+});
+
+test("a Grilling prompt on a strong model passes quietly and removes the state", () => {
+  const host = newHost();
+  host.start("g", "claude-opus-5-5");
+  assert.equal(host.prompt("g", "/grill-me on my rollout plan"), null);
+  assert.equal(host.hasState("g"), false);
+});
+
+test("a model switch before the first prompt changes which model is judged", () => {
+  const host = newHost();
+  host.start("m", "claude-haiku-5-5");
+  assert.equal(host.switchTo("m", "claude-opus-5-5"), null);
+  assert.equal(host.prompt("m", "/grill-me on my rollout plan"), null);
+  assert.equal(host.hasState("m"), false);
+});
+
+test("block, switch, resend: the resent prompt is checked again and passes", () => {
+  const host = newHost();
+  host.start("b", "claude-haiku-5-5");
+  assert.equal(host.prompt("b", "/grill-with-docs my plan").decision, "block");
+  host.switchTo("b", "claude-fable-5-2");
+  assert.equal(host.prompt("b", "/grill-with-docs my plan"), null);
+  assert.equal(host.hasState("b"), false);
+});
+
+test("a model switch with no state (headless or already checked) writes none", () => {
+  const host = newHost();
+  host.switchTo("x", "claude-opus-5-5");
+  assert.equal(host.hasState("x"), false);
+});
+
+function verdictFor(model, prompt) {
+  const host = newHost();
+  host.start("p", model);
+  const out = host.prompt("p", prompt);
+  return out === null ? "fit" : out.decision === "block" ? "misfit" : out;
+}
+
+test("each keyword purpose blocks a model that doesn't fit and passes one that does", () => {
+  const cases = [
+    ["Planning", "/to-prd for the billing revamp", "claude-sonnet-5-5", "gpt-6.3-astra"],
+    ["Review", "run /code-review on this branch", "gpt-6.2-sol", "claude-opus-5"],
+    ["Verification", "/tdd the parser", "claude-fable-5-2", "claude-sonnet-5"],
+    ["Verification", "/tdd the parser", "claude-haiku-5-5", "claude-opus-5-5"],
+  ];
+  for (const [purpose, prompt, misfit, fit] of cases) {
+    const host = newHost();
+    host.start("p", misfit);
+    const out = host.prompt("p", prompt);
+    assert.equal(out?.decision, "block", `${purpose} on ${misfit}`);
+    assert.match(out.reason, new RegExp(`\\*\\*${purpose}\\*\\*`));
+    assert.equal(verdictFor(fit, prompt), "fit", `${purpose} on ${fit}`);
+  }
+});
+
+test("Verification names the tiers it needs in the warning", () => {
+  const host = newHost();
+  host.start("v", "claude-fable-5-2");
+  assert.match(host.prompt("v", "/tdd the parser").reason, /which needs a latest average or strong tier model\. You're on claude-fable-5-2\./);
+});
+
+test("a skill name only counts as a whole name", () => {
+  assert.deepEqual(verdictFor("claude-haiku-5-5", "notes from the grill-meeting"), {
+    systemMessage: "Model check skipped: the session purpose could not be decided.",
+  });
+});
+
+test("a prompt matching several purposes takes the highest demand level", () => {
+  // Verification allows average; Review does not. Review must win.
+  const host = newHost();
+  host.start("t", "claude-sonnet-5-5");
+  const out = host.prompt("t", "/tdd this, then /code-review it");
+  assert.equal(out.decision, "block");
+  assert.match(out.reason, /\*\*Review\*\*/);
+  assert.match(out.reason, /Matched skill: code-review\.$/);
+});
+
+test("#model-ok anywhere in the prompt skips the check and removes the state", () => {
+  const host = newHost();
+  host.start("o", "claude-haiku-5-5");
+  assert.equal(host.prompt("o", "/grill-me on my plan #model-ok"), null);
+  assert.equal(host.hasState("o"), false);
+});
+
+test("an unknown model is skipped with a notice and the state is removed", () => {
+  const host = newHost();
+  host.start("u", "claude-mystery-9");
+  assert.deepEqual(host.prompt("u", "/grill-me on my plan"), {
+    systemMessage: "Model check skipped: claude-mystery-9 is not in the model file.",
+  });
+  assert.equal(host.hasState("u"), false);
+});
+
+test("an old model (lower generation in its family) does not fit, even on a strong tier", () => {
+  assert.equal(verdictFor("claude-opus-4-8", "/grill-me on my plan"), "misfit");
+  assert.equal(verdictFor("gpt-6.2-astra", "/grill-me on my plan"), "misfit");
+  assert.equal(verdictFor("claude-sonnet-4-6", "/tdd the parser"), "misfit");
+  assert.equal(verdictFor("claude-sonnet-5", "/tdd the parser"), "fit");
+});
+
+test("a prompt that names no known skill is skipped with a notice (no judge yet)", () => {
+  const host = newHost();
+  host.start("n", "claude-haiku-5-5");
+  assert.deepEqual(host.prompt("n", "help me think through the migration"), {
+    systemMessage: "Model check skipped: the session purpose could not be decided.",
+  });
+  assert.equal(host.hasState("n"), false);
+});
+
+test("a prompt with no state (headless, or already checked) is left alone", () => {
+  const host = newHost();
+  assert.equal(host.prompt("none", "/grill-me on my plan"), null);
+  host.start("once", "claude-opus-5-5");
+  host.prompt("once", "/grill-me on my plan");
+  host.switchTo("once", "claude-haiku-5-5");
+  assert.equal(host.prompt("once", "/grill-me again"), null);
+});
+
+test("a user model file overrides one entry and adds another", () => {
+  const host = newHost();
+  host.userModelFile({
+    models: {
+      "claude-haiku-5-5": { provider: "anthropic", family: "haiku", generation: 5, tier: "strong" },
+      "gemini-test-pro": { provider: "google", family: "gemini-pro", generation: 3, tier: "strong" },
+    },
+  });
+  for (const model of ["claude-haiku-5-5", "gemini-test-pro"]) {
+    host.start(model, model);
+    assert.equal(host.prompt(model, "/grill-me on my plan"), null, model);
+  }
+  // Committed entries the user file doesn't name are kept.
+  host.start("o", "claude-opus-5-5");
+  assert.equal(host.prompt("o", "/grill-me on my plan"), null);
+});
+
+test("adding a higher generation in a user model file makes the previous one old", () => {
+  const host = newHost();
+  host.userModelFile({
+    models: { "claude-opus-6": { provider: "anthropic", family: "opus", generation: 6, tier: "strong" } },
+  });
+  host.start("o", "claude-opus-5-5");
+  assert.equal(host.prompt("o", "/grill-me on my plan").decision, "block");
+  host.start("n", "claude-opus-6");
+  assert.equal(host.prompt("n", "/grill-me on my plan"), null);
+});
+
+test("an internal error fails open: no output, clean exit", () => {
+  const host = newHost();
+  host.start("e", "claude-haiku-5-5");
+  writeFileSync(join(host.data, "models.json"), "{ not json");
+  assert.equal(host.prompt("e", "/grill-me on my plan"), null);
+  assert.equal(host.run("prompt", "garbage"), null);
+});
+
+test("the plugin wires all three modes, with a 15 s prompt timeout", () => {
+  const { hooks } = JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks", "hooks.json"), "utf8"));
+  assert.equal(hooks.SessionStart[0].matcher, "startup|clear");
+  assert.match(hooks.SessionStart[0].hooks[0].command, /main\.mjs" session-start$/);
+  assert.match(hooks.PostModelSwitch[0].hooks[0].command, /main\.mjs" model-switch$/);
+  assert.match(hooks.UserPromptSubmit[0].hooks[0].command, /main\.mjs" prompt$/);
+  assert.equal(hooks.UserPromptSubmit[0].hooks[0].timeout, 15);
+});
