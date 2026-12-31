@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Model-fit check hook entrypoint for Claude Code.
-// Usage: main.mjs <session-start|model-switch|prompt>, event JSON on stdin,
-// hook JSON (or nothing) on stdout. Any internal error fails open.
+// Model-fit check hook entrypoint.
+// Usage: main.mjs <session-start|model-switch|prompt|codex-prompt>, event JSON
+// on stdin, hook JSON (or nothing) on stdout. The first three modes are Claude
+// Code's; `codex-prompt` is Codex's only mode. Any internal error fails open.
 import { readFileSync } from "node:fs";
 import { stateStore } from "./state.mjs";
 import { loadConfig } from "./config.mjs";
@@ -31,27 +32,49 @@ function modelSwitch(event, store) {
   store.write(event.session_id, { ...state, model });
 }
 
+// Claude Code: the model comes from state; the state is removed once the
+// check is done, and kept on misfit so the resent prompt is checked again.
 async function prompt(event, store) {
   const state = store.read(event.session_id);
   if (!state) return;
-  const text = String(event.prompt ?? "");
-  if (text.includes(OVERRIDE)) return store.remove(event.session_id);
-
-  const config = loadConfig(process.env.CLAUDE_PLUGIN_DATA);
-  const entry = config.models[state.model];
-  if (!entry) return skipped(store, event, `${state.model} is not in the model file.`);
-
-  const verdict = await classifySessionPurpose(text, config, "claude");
-  const rule = verdict && config.purposes[verdict.purpose];
-  if (!rule) return skipped(store, event, "the session purpose could not be decided.");
-
-  if (hasModelFit(rule, entry)) return store.remove(event.session_id);
-  return { decision: "block", reason: warning(verdict, rule, state.model) };
+  const done = () => store.remove(event.session_id);
+  return checkPrompt(event.prompt, state.model, "claude", done);
 }
 
-function skipped(store, event, why) {
-  store.remove(event.session_id);
+// Codex: the model comes with every event. A `checked` marker is written once
+// the check is done, so only the first prompt counts; a misfit writes none.
+async function codexPrompt(event, store) {
+  if (event.agent_id) return; // a subagent thread, not the user's prompt
+  if (store.read(event.session_id)?.checked) return;
+  const done = () => store.write(event.session_id, { checked: true });
+  return checkPrompt(event.prompt, modelId(event.model), "codex", done);
+}
+
+// Fit, skipped and override call `done`; misfit returns the block and doesn't.
+async function checkPrompt(rawPrompt, model, host, done) {
+  const text = String(rawPrompt ?? "");
+  if (text.includes(OVERRIDE)) return done();
+
+  const config = loadConfig(dataDir());
+  const entry = model && config.models[model];
+  if (!entry) return skipped(done, `${model} is not in the model file.`);
+
+  const verdict = await classifySessionPurpose(text, config, host);
+  const rule = verdict && config.purposes[verdict.purpose];
+  if (!rule) return skipped(done, "the session purpose could not be decided.");
+
+  if (hasModelFit(rule, entry)) return done();
+  return { decision: "block", reason: warning(verdict, rule, model) };
+}
+
+function skipped(done, why) {
+  done();
   return { systemMessage: `Model check skipped: ${why}` };
+}
+
+// Codex injects both PLUGIN_DATA and CLAUDE_PLUGIN_DATA; Claude Code the latter.
+function dataDir() {
+  return process.env.CLAUDE_PLUGIN_DATA || process.env.PLUGIN_DATA;
 }
 
 function warning(verdict, rule, model) {
@@ -62,16 +85,16 @@ function warning(verdict, rule, model) {
   );
 }
 
-const MODES = { "session-start": sessionStart, "model-switch": modelSwitch, prompt };
+const MODES = { "session-start": sessionStart, "model-switch": modelSwitch, prompt, "codex-prompt": codexPrompt };
 
 async function main() {
-  // Recursion guard: the judge's own `claude -p` run must never be checked.
+  // Recursion guard: the judge's own `claude -p` / `codex exec` run is never checked.
   if (process.env.AGENT_KIT_MODEL_CHECK_NESTED === "1") return;
   const handler = MODES[process.argv[2]];
   if (!handler) return;
   const event = JSON.parse(readFileSync(0, "utf8"));
   if (!event.session_id) return;
-  const store = stateStore(process.env.CLAUDE_PLUGIN_DATA);
+  const store = stateStore(dataDir());
   const output = await handler(event, store);
   if (output) process.stdout.write(JSON.stringify(output));
 }
