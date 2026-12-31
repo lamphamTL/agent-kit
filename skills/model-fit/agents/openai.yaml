@@ -1,0 +1,5 @@
+interface:
+  display_name: "Model fit"
+  short_description: "Classify a first prompt's session purpose (judge only)"
+policy:
+  allow_implicit_invocation: false
