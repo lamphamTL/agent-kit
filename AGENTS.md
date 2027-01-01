@@ -7,13 +7,26 @@ added as a plugin or as a marketplace.
 ## Layout
 
 ```
-.claude-plugin/plugin.json         this plugin's manifest
+.claude-plugin/plugin.json         Claude Code manifest; `hooks` names hooks/claude.json
 .claude-plugin/marketplace.json    lists this one plugin, source: "./"
+.codex-plugin/plugin.json          Codex manifest; `hooks` names hooks/codex.json
 skills/<name>/SKILL.md             one directory per skill
 agents/<name>.md                   one file per subagent
+hooks/claude.json, hooks/codex.json  each host's hooks, passing `--host <name>`
+hooks/model-fit/                   model-fit check scripts, judge prompt and the committed model file (model-fit.json)
+hooks/model-fit/hosts/             one judge module per host, registered in hosts/index.mjs
+tests/                             tests, run with `node --test`
 ```
 
-Add `commands/*.md`, `hooks/hooks.json` or `.mcp.json` at the repo root for
+Each host reads its own manifest: Codex prefers `.codex-plugin/plugin.json`
+to `.claude-plugin/plugin.json`. Keep both manifests' `name` and `version` in
+step. Don't add `hooks/hooks.json`: Claude Code auto-loads it alongside the
+manifest's file. Codex drops every hook in a file it can't parse, so keep
+`hooks/codex.json` to the keys Codex accepts. To support another host, add a
+judge module to `hooks/model-fit/hosts/`, register it in `hosts/index.mjs`,
+and give the host a manifest and hook file that pass its `--host`.
+
+Add `commands/*.md`, hooks or `.mcp.json` at the repo root for
 any other capability. Full schema and path-override keys:
 https://code.claude.com/docs/en/plugins/manifest-reference.md
 
