@@ -1,14 +1,5 @@
-// Host registry. A host is the agent tool running the hook (Claude Code,
-// Codex, ...). Everything host-specific lives in one class per host; the rest
-// of the check (judge prompt, verdict parsing, classification, fit, warning,
-// override) is shared. To add a host, write a class implementing Host and
-// register an instance in HOSTS.
-//
-// Selection: `--host <name>` on the hook command wins; otherwise the first
-// host in HOSTS whose detect(event) is true. An unknown `--host` selects
-// nothing, and the hook fails open. hooks/hooks.json passes no `--host`,
-// because every host loads that one shared file, so detection is the
-// default path.
+// hooks/hooks.json passes no `--host`: every host loads that one shared file,
+// so detection from the event is the default path.
 //
 // @typedef {object} Host
 // @property {string} name  The `--host` value that selects this host.

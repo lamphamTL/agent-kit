@@ -1,4 +1,3 @@
-// Codex host. See hosts/index.mjs for the interface.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,22 +7,18 @@ import { modelId } from "../model-id.mjs";
 export class CodexHost {
   name = "codex";
 
-  // Codex's UserPromptSubmit always carries `model` and `turn_id`.
+  // Codex always sends `model` and `turn_id` on UserPromptSubmit; Claude Code sends neither.
   detect(event) {
     return "model" in event && "turn_id" in event;
   }
 
-  // The model comes with every event. A `checked` marker is written once the
-  // check is done, so only the first prompt counts; a misfit writes none.
-  // Subagent prompts (`agent_id` set) are not the user's: left alone.
+  // `agent_id` marks a subagent's prompt, not the user's.
   startCheck(event, store) {
     if (event.agent_id) return null;
     if (store.read(event.session_id)?.checked) return null;
     return { model: modelId(event.model), done: () => store.write(event.session_id, { checked: true }) };
   }
 
-  // `codex exec` on the judge model. The judge prompt goes on stdin (`-`);
-  // the reply is read from the `-o` file.
   async judge(judgePrompt, config) {
     const model = config.judge?.codex?.model;
     if (!model) return null;

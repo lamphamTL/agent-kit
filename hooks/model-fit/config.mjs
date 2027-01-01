@@ -1,6 +1,3 @@
-// Config loader: the committed model file, with the user's model file (in the
-// plugin's data folder) merged over it key by key inside each section.
-// Whether a model is latest is derived from the merged file.
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 

@@ -1,5 +1,3 @@
-// Per-session state: one small file per session in the plugin's data folder,
-// named by the sanitised session ID.
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 

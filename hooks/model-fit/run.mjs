@@ -1,5 +1,3 @@
-// Runs a judge command with the recursion guard set, enforcing the 5 s limit.
-// Resolves to stdout on a zero exit, otherwise null. Never rejects.
 import { spawn } from "node:child_process";
 
 const JUDGE_TIMEOUT_MS = 5000;
