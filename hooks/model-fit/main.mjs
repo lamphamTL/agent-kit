@@ -1,36 +1,33 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { stateStore } from "./state.mjs";
-import { loadConfig } from "./config.mjs";
-import { classifySessionPurpose } from "./classify.mjs";
-import { hasModelFit, describeAllowed } from "./fit.mjs";
-import { modelId } from "./model-id.mjs";
+import { loadConfig, hasModelFit, describeAllowed } from "./config.mjs";
+import { classifySessionPurpose } from "./purpose.mjs";
 import { selectHost } from "./hosts/index.mjs";
 
 const OVERRIDE = "#model-ok";
 
-// Codex fires SessionStart too (one hooks file serves both hosts). Its prompt
-// check reads only the `checked` marker, so the state written here is unused
-// there, and a checked Codex session is never reset.
+// State exists from session start until the first prompt's check is done.
+// Headless `claude -p` carries no model, so it is never checked.
 function sessionStart(event, store) {
   if (!["startup", "clear"].includes(event.source)) return;
   const model = modelId(event.model);
-  if (!model) return; // headless `claude -p` carries no model: never checked
-  if (store.read(event.session_id)?.checked) return;
-  store.write(event.session_id, { model, pending: true });
+  if (model) store.write(event.session_id, { model });
 }
 
 function modelSwitch(event, store) {
-  const state = store.read(event.session_id);
   const model = modelId(event.to_model);
-  if (!state || !model) return;
-  store.write(event.session_id, { ...state, model });
+  if (model && store.read(event.session_id)) store.write(event.session_id, { model });
 }
 
+// `agent_id` marks a subagent's prompt, not the user's. An event that carries
+// the model (Codex) wins over the one recorded at session start.
 async function prompt(event, store, host) {
-  const check = host.startCheck(event, store);
-  if (!check) return;
-  return checkPrompt(event.prompt, check.model, host, check.done);
+  if (event.agent_id) return;
+  const state = store.read(event.session_id);
+  if (!state) return;
+  const model = modelId(event.model) ?? state.model;
+  return checkPrompt(event.prompt, model, host, () => store.remove(event.session_id));
 }
 
 // Codex rejects unknown output keys; this is the one shape both hosts accept.
@@ -71,6 +68,12 @@ function skipped(done, why) {
   return { systemMessage: `Model check skipped: ${why}` };
 }
 
+function modelId(model) {
+  if (typeof model === "string") return model || null;
+  if (model && typeof model === "object") return model.id || null;
+  return null;
+}
+
 function dataDir() {
   return process.env.CLAUDE_PLUGIN_DATA || process.env.PLUGIN_DATA;
 }
@@ -85,8 +88,7 @@ function warning(verdict, rule, model) {
 
 function hostArg(args) {
   const i = args.indexOf("--host");
-  if (i === -1) return undefined;
-  return args[i + 1] ?? "";
+  return i === -1 ? undefined : args[i + 1];
 }
 
 const MODES = { "session-start": sessionStart, "model-switch": modelSwitch, prompt };
@@ -99,10 +101,13 @@ async function main() {
   if (!handler) return;
   const event = JSON.parse(readFileSync(0, "utf8"));
   if (!event.session_id) return;
-  const host = selectHost(event, hostArg(rest));
-  if (!host) return;
-  const store = stateStore(dataDir());
-  const output = await handler(event, store, host);
+  // Each host's hook file passes its own `--host`; without a known one, the prompt goes through.
+  const host = selectHost(hostArg(rest));
+  if (!host) {
+    if (handler === prompt) process.stdout.write(JSON.stringify({ systemMessage: "Model check skipped: unknown host" }));
+    return;
+  }
+  const output = await handler(event, stateStore(dataDir()), host);
   if (output) process.stdout.write(JSON.stringify(output));
 }
 

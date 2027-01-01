@@ -1,10 +1,10 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-export const COMMITTED_MODEL_FILE = join(import.meta.dirname, "models.json");
+export const COMMITTED_MODEL_FILE = join(import.meta.dirname, "model-fit.json");
 
 export function userModelFile(dataDir) {
-  return join(dataDir, "models.json");
+  return join(dataDir, "model-fit.json");
 }
 
 export function loadConfig(dataDir) {
@@ -18,6 +18,18 @@ export function loadConfig(dataDir) {
     merged[section] = mergeable ? { ...base, ...entries } : entries;
   }
   return withLatest(merged);
+}
+
+export function hasModelFit(purposeRule, modelEntry) {
+  if (purposeRule.allow === "any") return true;
+  return modelEntry.latest === true && purposeRule.allow.includes(modelEntry.tier);
+}
+
+export function describeAllowed(purposeRule) {
+  if (purposeRule.allow === "any") return "any model";
+  const tiers = purposeRule.allow;
+  const list = tiers.length > 1 ? `${tiers.slice(0, -1).join(", ")} or ${tiers.at(-1)}` : tiers[0];
+  return `a latest ${list} tier model`;
 }
 
 function withLatest(config) {

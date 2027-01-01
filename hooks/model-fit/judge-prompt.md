@@ -1,9 +1,3 @@
----
-name: model-fit
-description: Classifies the session purpose of a first prompt and answers with JSON only. Run by the model-fit check's judge.
-disable-model-invocation: true
----
-
 # Model fit: classify the session purpose
 
 You are the judge. Read one prompt and name its **session purpose**: what

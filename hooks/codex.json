@@ -1,0 +1,19 @@
+{
+  "description": "Model-fit check for Codex: warns on the first prompt when the session's model doesn't fit its session purpose.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${PLUGIN_ROOT}/hooks/model-fit/main.mjs\" session-start --host codex" }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${PLUGIN_ROOT}/hooks/model-fit/main.mjs\" prompt --host codex", "timeout": 15, "statusMessage": "Checking model fit" }
+        ]
+      }
+    ]
+  }
+}

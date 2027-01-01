@@ -1,0 +1,27 @@
+{
+  "description": "Model-fit check for Claude Code: warns on the first prompt when the session's model doesn't fit its session purpose.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/model-fit/main.mjs\" session-start --host claude" }
+        ]
+      }
+    ],
+    "PostModelSwitch": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/model-fit/main.mjs\" model-switch --host claude" }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/model-fit/main.mjs\" prompt --host claude", "timeout": 15 }
+        ]
+      }
+    ]
+  }
+}
