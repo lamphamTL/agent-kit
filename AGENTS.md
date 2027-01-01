@@ -13,7 +13,7 @@ skills/<name>/SKILL.md             one directory per skill
 agents/<name>.md                   one file per subagent
 instructions/*.md                  instructions added to every session of a user who installs the plugin
 hooks/hooks.json                   hooks, for Claude Code and Codex
-hooks/instructions/main.mjs        SessionStart hook that adds instructions/*.md to the context
+hooks/instructions/main.py         SessionStart hook (Python 3) that adds instructions/*.md to the context
 tests/                             tests, run with `node --test`
 ```
 

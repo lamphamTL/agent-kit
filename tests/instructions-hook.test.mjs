@@ -7,14 +7,14 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const HOOK = join(PLUGIN_ROOT, "hooks", "instructions", "main.mjs");
+const HOOK = join(PLUGIN_ROOT, "hooks", "instructions", "main.py");
 // Claude Code swaps larger hook output for a file preview.
 const CONTEXT_CAP = 10_000;
 
 function runHook(root) {
   const env = { ...process.env, CLAUDE_PLUGIN_ROOT: root };
   const input = JSON.stringify({ hook_event_name: "SessionStart", source: "startup" });
-  const r = spawnSync(process.execPath, [HOOK], { input, env, encoding: "utf8" });
+  const r = spawnSync("python3", [HOOK], { input, env, encoding: "utf8" });
   assert.equal(r.status, 0, `hook exited ${r.status}: ${r.stderr}`);
   return r.stdout.trim() === "" ? null : JSON.parse(r.stdout);
 }
