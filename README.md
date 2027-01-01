@@ -27,3 +27,5 @@ then enable it in `.codex/config.toml`:
 [plugins."agent-kit@agent-kit"]
 enabled = true
 ```
+Codex runs plugin hooks only once you trust them: review them with `/hooks`.
+Without that, the plugin's instructions aren't added to your sessions.

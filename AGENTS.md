@@ -11,7 +11,20 @@ added as a plugin or as a marketplace.
 .claude-plugin/marketplace.json    lists this one plugin, source: "./"
 skills/<name>/SKILL.md             one directory per skill
 agents/<name>.md                   one file per subagent
+instructions/*.md                  instructions added to every session of a user who installs the plugin
+hooks/hooks.json                   hooks, for Claude Code and Codex
+hooks/instructions/main.mjs        SessionStart hook that adds instructions/*.md to the context
+tests/                             tests, run with `node --test`
 ```
+
+## Plugin instructions
+
+Neither host loads an AGENTS.md or CLAUDE.md shipped in a plugin. Instead, a
+SessionStart hook adds every `instructions/*.md` file, in name order, to the
+context on startup, resume, clear, compact and fork. To change what users get,
+edit or add a file in `instructions/`. Keep the text static, so the prompt
+cache still hits, and keep it all under 10,000 characters: past that, Claude
+Code replaces it with a preview.
 
 Add `commands/*.md`, `hooks/hooks.json` or `.mcp.json` at the repo root for
 any other capability. Full schema and path-override keys:

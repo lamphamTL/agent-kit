@@ -1,0 +1,13 @@
+{
+  "description": "Plugin instructions: adds instructions/*.md to every session's context.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact|fork",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/instructions/main.mjs\"" }
+        ]
+      }
+    ]
+  }
+}
